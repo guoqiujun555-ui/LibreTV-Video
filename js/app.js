@@ -677,8 +677,21 @@ async function search() {
             });
         }
 
-        // 对搜索结果进行排序：按名称优先，名称相同时按接口源排序
+        // 完全同名优先，避免相关标题把用户要找的影片挤到后面。
+        const normalizedQuery = normalizeSearchTitle(query);
+        const relevance = item => {
+            const name = normalizeSearchTitle(item.vod_name);
+            if (name === normalizedQuery) return 0;
+            if (matchesExactSearchTitle(item, query)) return 1;
+            if (name.startsWith(normalizedQuery)) return 2;
+            if (name.includes(normalizedQuery)) return 3;
+            return 4;
+        };
+
+        // 同等相关度按名称、来源排序。
         allResults.sort((a, b) => {
+            const relevanceCompare = relevance(a) - relevance(b);
+            if (relevanceCompare !== 0) return relevanceCompare;
             // 首先按照视频名称排序
             const nameCompare = (a.vod_name || '').localeCompare(b.vod_name || '');
             if (nameCompare !== 0) return nameCompare;
