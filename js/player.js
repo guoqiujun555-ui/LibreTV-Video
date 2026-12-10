@@ -396,6 +396,15 @@ function showShortcutHint(text, direction) {
     }, 2000);
 }
 
+// 播放列表由本站代理重写，分片和密钥也由同一代理传输，避免跨域限制。
+function getPlaybackUrl(videoUrl) {
+    const target = new URL(videoUrl, window.location.origin);
+    if (target.origin === window.location.origin && target.pathname.startsWith(PROXY_URL)) {
+        return target.href;
+    }
+    return new URL(PROXY_URL + encodeURIComponent(target.href), window.location.origin).href;
+}
+
 // 初始化播放器
 function initPlayer(videoUrl) {
     if (!videoUrl) {
@@ -440,7 +449,7 @@ function initPlayer(videoUrl) {
     // Create new ArtPlayer instance
     art = new Artplayer({
         container: '#player',
-        url: videoUrl,
+        url: getPlaybackUrl(videoUrl),
         type: 'm3u8',
         title: videoTitle,
         volume: 0.8,
@@ -481,6 +490,15 @@ function initPlayer(videoUrl) {
                     }
                 }
 
+                if (!Hls.isSupported()) {
+                    if (video.canPlayType('application/vnd.apple.mpegurl')) {
+                        video.src = url;
+                    } else {
+                        showError('当前浏览器不支持此视频格式，请使用新版浏览器');
+                    }
+                    return;
+                }
+
                 // 创建新的HLS实例
                 const hls = new Hls(hlsConfig);
                 currentHls = hls;
@@ -493,6 +511,8 @@ function initPlayer(videoUrl) {
                 let playbackStarted = false;
                 // 跟踪视频是否出现bufferAppendError
                 let bufferAppendErrorCount = 0;
+                let networkRecoveryCount = 0;
+                let mediaRecoveryCount = 0;
 
                 // 监听视频播放事件
                 video.addEventListener('playing', function () {
@@ -517,11 +537,11 @@ function initPlayer(videoUrl) {
                 let sourceElement = video.querySelector('source');
                 if (sourceElement) {
                     // 更新现有source元素的URL
-                    sourceElement.src = videoUrl;
+                    sourceElement.src = url;
                 } else {
                     // 创建新的source元素
                     sourceElement = document.createElement('source');
-                    sourceElement.src = videoUrl;
+                    sourceElement.src = url;
                     video.appendChild(sourceElement);
                 }
                 video.disableRemotePlayback = false;
@@ -554,10 +574,27 @@ function initPlayer(videoUrl) {
                         // 尝试恢复错误
                         switch (data.type) {
                             case Hls.ErrorTypes.NETWORK_ERROR:
-                                hls.startLoad();
+                                networkRecoveryCount++;
+                                const status = data.response?.code || data.networkDetails?.status || 0;
+                                if ((status >= 400 && status < 500) || networkRecoveryCount > 2) {
+                                    hls.stopLoad();
+                                    errorDisplayed = true;
+                                    showError(status === 404
+                                        ? '当前视频源已失效，请点击“切换资源”选择其他来源'
+                                        : '当前视频源无法连接，请点击“切换资源”选择其他来源');
+                                } else {
+                                    hls.startLoad();
+                                }
                                 break;
                             case Hls.ErrorTypes.MEDIA_ERROR:
-                                hls.recoverMediaError();
+                                mediaRecoveryCount++;
+                                if (mediaRecoveryCount <= 2) {
+                                    hls.recoverMediaError();
+                                } else {
+                                    hls.stopLoad();
+                                    errorDisplayed = true;
+                                    showError('当前视频源格式无法播放，请点击“切换资源”选择其他来源');
+                                }
                                 break;
                             default:
                                 // 仅在多次恢复尝试后显示错误

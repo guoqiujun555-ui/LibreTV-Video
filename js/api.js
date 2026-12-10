@@ -142,18 +142,21 @@ async function handleApiRequest(url) {
                     // 分割不同播放源
                     const playSources = videoDetail.vod_play_url.split('$$$');
                     
-                    // 提取第一个播放源的集数（通常为主要源）
-                    if (playSources.length > 0) {
-                        const mainSource = playSources[0];
-                        const episodeList = mainSource.split('#');
-                        
-                        // 从每个集数中提取URL
-                        episodes = episodeList.map(ep => {
-                            const parts = ep.split('$');
-                            // 返回URL部分(通常是第二部分，如果有的话)
-                            return parts.length > 1 ? parts[1] : '';
-                        }).filter(url => url && (url.startsWith('http://') || url.startsWith('https://')));
-                    }
+                    const episodeGroups = playSources.map(playSource => playSource.split('#').map(ep => {
+                        const separator = ep.indexOf('$');
+                        return separator >= 0 ? ep.slice(separator + 1).trim() : ep.trim();
+                    }).filter(url => /^https?:\/\//i.test(url)));
+
+                    // 部分接口先返回 share 网页，后返回 m3u8，不能把网页交给播放器。
+                    const isHlsUrl = value => {
+                        try {
+                            return /\.m3u8$/i.test(new URL(value).pathname);
+                        } catch {
+                            return false;
+                        }
+                    };
+                    const hlsGroup = episodeGroups.find(group => group.some(isHlsUrl));
+                    episodes = hlsGroup ? hlsGroup.filter(isHlsUrl) : (episodeGroups[0] || []);
                 }
                 
                 // 如果没有找到播放地址，尝试使用正则表达式查找m3u8链接
