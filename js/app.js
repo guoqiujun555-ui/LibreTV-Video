@@ -1,6 +1,8 @@
 // 全局变量
 let selectedAPIs = JSON.parse(localStorage.getItem('selectedAPIs') || '["lzi","tyyszy","dyttzy", "bfzy", "ruyi"]'); // 默认选中资源
 let customAPIs = JSON.parse(localStorage.getItem('customAPIs') || '[]'); // 存储自定义API列表
+// 仅允许最新一次搜索提交结果，返回首页时也使旧请求失效。
+let searchRequestId = 0;
 
 // 添加当前播放的集数索引
 let currentEpisodeIndex = 0;
@@ -572,9 +574,14 @@ function setupEventListeners() {
 
 // 重置搜索区域
 function resetSearchArea() {
+    searchRequestId += 1;
+    hideLoading();
+
     // 清理搜索结果
     document.getElementById('results').innerHTML = '';
     document.getElementById('searchInput').value = '';
+    const searchResultsCount = document.getElementById('searchResultsCount');
+    if (searchResultsCount) searchResultsCount.textContent = 0;
 
     // 恢复搜索区域的样式
     document.getElementById('searchArea').classList.add('flex-1');
@@ -636,6 +643,7 @@ async function search() {
         return;
     }
 
+    const requestId = ++searchRequestId;
     showLoading();
 
     try {
@@ -650,6 +658,7 @@ async function search() {
 
         // 等待所有搜索请求完成
         const resultsArray = await Promise.all(searchPromises);
+        if (requestId !== searchRequestId) return;
 
         // 合并所有结果
         resultsArray.forEach(results => {
@@ -657,6 +666,16 @@ async function search() {
                 allResults = allResults.concat(results);
             }
         });
+
+        // 先过滤再统计，确保数量和暂无结果提示与实际显示一致。
+        const yellowFilterEnabled = localStorage.getItem('yellowFilterEnabled') === 'true';
+        if (yellowFilterEnabled) {
+            const banned = ['伦理片', '福利', '里番动漫', '门事件', '萝莉少女', '制服诱惑', '国产传媒', 'cosplay', '黑丝诱惑', '无码', '日本无码', '有码', '日本有码', 'SWAG', '网红主播', '色情片', '同性片', '福利视频', '福利片'];
+            allResults = allResults.filter(item => {
+                const typeName = item.type_name || '';
+                return !banned.some(keyword => typeName.includes(keyword));
+            });
+        }
 
         // 对搜索结果进行排序：按名称优先，名称相同时按接口源排序
         allResults.sort((a, b) => {
@@ -687,23 +706,7 @@ async function search() {
 
         const resultsDiv = document.getElementById('results');
 
-        // 如果没有结果
-        if (!allResults || allResults.length === 0) {
-            resultsDiv.innerHTML = `
-                <div class="col-span-full text-center py-16">
-                    <svg class="mx-auto h-12 w-12 text-gray-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" 
-                              d="M9.172 16.172a4 4 0 015.656 0M9 10h.01M15 10h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                    </svg>
-                    <h3 class="mt-2 text-lg font-medium text-gray-400">没有找到匹配的结果</h3>
-                    <p class="mt-1 text-sm text-gray-500">请尝试其他关键词或更换数据源</p>
-                </div>
-            `;
-            hideLoading();
-            return;
-        }
-
-        // 有搜索结果时，才更新URL
+        // 搜索完成后更新URL，暂无结果时也保留当前关键词。
         try {
             // 使用URI编码确保特殊字符能够正确显示
             const encodedQuery = encodeURIComponent(query);
@@ -720,14 +723,19 @@ async function search() {
             // 如果更新URL失败，继续执行搜索
         }
 
-        // 处理搜索结果过滤：如果启用了黄色内容过滤，则过滤掉分类含有敏感内容的项目
-        const yellowFilterEnabled = localStorage.getItem('yellowFilterEnabled') === 'true';
-        if (yellowFilterEnabled) {
-            const banned = ['伦理片', '福利', '里番动漫', '门事件', '萝莉少女', '制服诱惑', '国产传媒', 'cosplay', '黑丝诱惑', '无码', '日本无码', '有码', '日本有码', 'SWAG', '网红主播', '色情片', '同性片', '福利视频', '福利片'];
-            allResults = allResults.filter(item => {
-                const typeName = item.type_name || '';
-                return !banned.some(keyword => typeName.includes(keyword));
-            });
+        // 如果没有结果
+        if (allResults.length === 0) {
+            resultsDiv.innerHTML = `
+                <div class="col-span-full text-center py-16">
+                    <svg class="mx-auto h-12 w-12 text-gray-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" 
+                              d="M9.172 16.172a4 4 0 015.656 0M9 10h.01M15 10h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                    </svg>
+                    <h3 class="mt-2 text-lg font-medium text-gray-400">没有找到匹配的结果</h3>
+                    <p class="mt-1 text-sm text-gray-500">请尝试其他关键词或更换数据源</p>
+                </div>
+            `;
+            return;
         }
 
         // 添加XSS保护，使用textContent和属性转义
@@ -801,6 +809,7 @@ async function search() {
 
         resultsDiv.innerHTML = safeResults;
     } catch (error) {
+        if (requestId !== searchRequestId) return;
         console.error('搜索错误:', error);
         if (error.name === 'AbortError') {
             showToast('搜索请求超时，请检查网络连接', 'error');
@@ -808,7 +817,9 @@ async function search() {
             showToast('搜索请求失败，请稍后重试', 'error');
         }
     } finally {
-        hideLoading();
+        if (requestId === searchRequestId) {
+            hideLoading();
+        }
     }
 }
 

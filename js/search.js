@@ -40,8 +40,12 @@ async function searchByAPIAndKeyWord(apiId, query) {
             return [];
         }
         
+        // 第一页完全不匹配时，该源可能忽略了关键词，不再抓取整份目录。
+        const matchingItems = data.list.filter(item => matchesSearchQuery(item, query));
+        if (matchingItems.length === 0) return [];
+
         // 处理第一页结果
-        const results = data.list.map(item => ({
+        const results = matchingItems.map(item => ({
             ...item,
             source_name: apiName,
             source_code: apiId,
@@ -83,7 +87,7 @@ async function searchByAPIAndKeyWord(apiId, query) {
                         if (!pageData || !pageData.list || !Array.isArray(pageData.list)) return [];
                         
                         // 处理当前页结果
-                        return pageData.list.map(item => ({
+                        return pageData.list.filter(item => matchesSearchQuery(item, query)).map(item => ({
                             ...item,
                             source_name: apiName,
                             source_code: apiId,
@@ -109,7 +113,15 @@ async function searchByAPIAndKeyWord(apiId, query) {
             });
         }
         
-        return results;
+        const seen = new Set();
+        return results.filter(item => {
+            const key = item.vod_id == null
+                ? `${item.vod_name}|${item.vod_play_url || ''}`
+                : String(item.vod_id);
+            if (seen.has(key)) return false;
+            seen.add(key);
+            return true;
+        });
     } catch (error) {
         console.warn(`API ${apiId} 搜索失败:`, error);
         return [];

@@ -1,3 +1,28 @@
+// 上游可能忽略 wd 并返回最新目录，显示前再次核对片名和别名。
+function normalizeSearchTitle(value) {
+    return String(value || '').normalize('NFKC').toLowerCase()
+        .replace(/&(?:amp|quot|apos|lt|gt);/gi, '')
+        .replace(/[\s\p{P}\p{S}]+/gu, '');
+}
+
+function matchesSearchQuery(item, query) {
+    if (!item || typeof item !== 'object') return false;
+    const keyword = normalizeSearchTitle(query);
+    if (!keyword) return false;
+    return [item.vod_name, item.vod_sub, item.vod_alias, item.vod_en]
+        .some(value => normalizeSearchTitle(value).includes(keyword));
+}
+
+function matchesExactSearchTitle(item, title) {
+    if (!item || typeof item !== 'object') return false;
+    const expected = normalizeSearchTitle(title);
+    if (!expected) return false;
+    if (normalizeSearchTitle(item.vod_name) === expected) return true;
+    return [item.vod_sub, item.vod_alias, item.vod_en].some(value =>
+        String(value || '').split(/[,，、;；|/]+/).some(alias => normalizeSearchTitle(alias) === expected)
+    );
+}
+
 // 改进的API请求处理函数
 async function handleApiRequest(url) {
     const customApi = url.searchParams.get('customApi') || '';
@@ -48,6 +73,7 @@ async function handleApiRequest(url) {
                 }
                 
                 // 添加源信息到每个结果
+                data.list = data.list.filter(item => matchesSearchQuery(item, searchQuery));
                 data.list.forEach(item => {
                     item.source_name = source === 'custom' ? '自定义源' : API_SITES[source].name;
                     item.source_code = source;
@@ -376,7 +402,7 @@ async function handleAggregatedSearch(searchQuery) {
             }
             
             // 为搜索结果添加源信息
-            const results = data.list.map(item => ({
+            const results = data.list.filter(item => matchesSearchQuery(item, searchQuery)).map(item => ({
                 ...item,
                 source_name: API_SITES[source].name,
                 source_code: source
@@ -485,7 +511,7 @@ async function handleMultipleCustomSearch(searchQuery, customApiUrls) {
             }
             
             // 为搜索结果添加源信息
-            const results = data.list.map(item => ({
+            const results = data.list.filter(item => matchesSearchQuery(item, searchQuery)).map(item => ({
                 ...item,
                 source_name: `${CUSTOM_API_CONFIG.namePrefix}${index+1}`,
                 source_code: 'custom',

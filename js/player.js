@@ -1573,14 +1573,9 @@ async function showSwitchResourceModal() {
         if (queryResult.length == 0) {
             return 
         }
-        // 优先取完全同名资源，否则默认取第一个
-        let result = queryResult[0]
-        queryResult.forEach((res) => {
-            if (res.vod_name == currentVideoTitle) {
-                result = res;
-            }
-        })
-        allResults[opt.key] = result;
+        // 换源必须是同一片名或明确别名，不能用另一部影片补位。
+        const result = queryResult.find(res => matchesExactSearchTitle(res, currentVideoTitle));
+        if (result) allResults[opt.key] = result;
     }));
 
     // 对结果进行排序
