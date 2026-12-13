@@ -279,6 +279,14 @@
                             <span id="searchResultsCount">0</span> 个结果
                         </div>
                     </div>
+                    <div class="flex flex-wrap items-start justify-between gap-3 mb-4 text-sm">
+                        <div>
+                            <p id="resourceCheckStatus" role="status" aria-live="polite" class="text-gray-300">搜索后自动检测资源</p>
+                            <p class="text-xs text-gray-500 mt-1">同名影片中优先展示可用、高清且实测响应快的资源；检测播放清单和首段视频。</p>
+                        </div>
+                        <button id="retryResourceCheck" type="button" class="rounded-lg border border-gray-700 px-3 py-1.5 text-gray-300 hover:border-gray-400">重新检测</button>
+                    </div>
+                    <div id="quarantineArea" class="hidden rounded-lg border border-gray-700 bg-[#151515] p-3 mb-4"></div>
                     <!-- 修改网格布局以适应大一些的横向卡片 -->
                     <div id="results" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
                         <!-- 结果将在这里动态生成 -->
@@ -415,8 +423,9 @@
     <script src="js/api.js?v=b218ec561f19"></script>
     <script src="js/douban.js?v=591a7223a636"></script>
     <script src="js/password.js"></script>
+    <script src="js/resource-health.js?v=0573cac88725"></script>
     <script src="js/search.js?v=f161bf18ea79"></script>
-    <script src="js/app.js?v=2c98e14fdf8d"></script>
+    <script src="js/app.js?v=42890e518d5a"></script>
 
     <!-- PWA 注册 -->
     <script src="js/pwa-register.js"></script>
